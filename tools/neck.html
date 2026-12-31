@@ -1,0 +1,15 @@
+<!doctype html><body style="margin:0;background:#333"><script type="module">
+// Figure bench. NECK({who:[...],poses:[...],o:rig options,cy:height to look at,dist}) draws one row per person, one column per pose, close on neck and shoulders.
+// pose: {stance,look:[yaw,pitch],clip,at,speed,cam:[yaw,height]}
+import * as THREE from 'three';import {Humanoid,loadModel} from '/src/anim.js';import {loadHDR} from '/src/materials.js';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(innerWidth,innerHeight);document.body.append(r.domElement);r.toneMapping=THREE.AgXToneMapping;r.toneMappingExposure=1.25;r.shadowMap.enabled=true;const env=await loadHDR('/hdri/kiara_1_dawn.hdr');
+// ?dir=/tools/x/ tries out models from another folder
+const dir=new URLSearchParams(location.search).get('dir');if(dir){const f0=window.fetch;window.fetch=(q,o)=>{const u=q.url||String(q);return f0(/\/models\/\w+\.glb/.test(u)?u.replace(/^.*\/models\//,dir):q,o)}}
+const src={},V3=(...a)=>new THREE.Vector3(...a);
+window.NECK=async({who,poses,fov=17,dist=2.1,o={},cy=null})=>{const W=innerWidth/poses.length,H=innerHeight/who.length;r.setScissorTest(true);r.setClearColor('#777c88');
+ for(let i=0;i<who.length;i++){const m=who[i];if(!src[m]){src[m]=await loadModel(m);await new Promise(q=>setTimeout(q,900))}
+  for(let j=0;j<poses.length;j++){const p=poses[j],s=new THREE.Scene();s.environment=env;const L=new THREE.DirectionalLight('#fff',3);L.position.set(2,5,4);L.castShadow=true;L.shadow.mapSize.set(1024,1024);Object.assign(L.shadow.camera,{left:-1.5,right:1.5,top:2.2,bottom:-1});L.shadow.normalBias=.01;s.add(L);
+   const h=new Humanoid(src[m],{...o});s.add(h.root);h.ground=()=>0;h.stance=p.stance||null;h.t=1;h.seed=1;const run=n=>{for(let k=0;k<n;k++){if(p.look){const a=p.look[0],b=p.look[1];h.lookAt=V3(Math.sin(a)*5,1.6-Math.tan(b)*5,Math.cos(a)*5)}h.update(1/60,{speed:p.speed||0,fwd:1});h.root.updateMatrixWorld(true)}};run(90);if(p.clip){h.play(p.clip);run(Math.round(p.at*60))}
+   const n=h.b.neck.getWorldPosition(V3());if(cy!=null)n.y=cy;const a=p.cam?.[0]??.5,y=p.cam?.[1]??.15,cam=new THREE.PerspectiveCamera(fov,W/H,.05,50);cam.position.set(n.x+Math.sin(a)*dist,n.y+y*dist,n.z+Math.cos(a)*dist);cam.lookAt(n.x,n.y+.04,n.z);
+   r.setViewport(j*W,innerHeight-(i+1)*H,W-2,H-2);r.setScissor(j*W,innerHeight-(i+1)*H,W-2,H-2);r.render(s,cam)}}return 1};
+window.READY=1;</script>

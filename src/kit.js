@@ -1,0 +1,60 @@
+// Masonry and roofing kit: writes plain triangles into one buffer per region and material, so detail costs memory, not draw calls.
+// Vertex data: aE = position on the face and half size (for worn edges), aO.x = shelter/grime, aO.y = tint of that stone, aX = cloth or snow data.
+import * as THREE from 'three';
+import {noise} from './terrain.js';
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+export const fb=(x,y)=>noise(x,y)*.6+noise(x*2.1+5,y*2.1)*.3+noise(x*4.3,y*4.3+9)*.15;
+const a=V(),b=V(),c=V(),d=V(),e1=V(),e2=V(),n=V(),t=V(),bt=V();
+export class Kit{
+  constructor(seed=7){this.s=seed;this.bufs={};this.M=new THREE.Matrix4();this.stack=[];this.region='w';this.uv={wall:.34,wall2:.34,trim:.55,slate:.7,shingle:.8,thatch:.42,plaster:.3,timber:.55,footing:.5,floor:.3,char:.6,coal:.6,hearth:.5,iron:1,rubble:.5,cobble:.45};this.o0=0}
+  rnd(){return(this.s=(this.s*16807)%2147483647)/2147483647}
+  rr(p,q){return p+(q-p)*this.rnd()}
+  buf(m){return this.bufs[this.region+'|'+m]??={P:[],N:[],U:[],E:[],O:[],X:null}}
+  // run fn with a local frame at x,y,z rotated by ry (then rx, rz)
+  at(x,y,z,ry,fn,rx=0,rz=0){this.stack.push(this.M.clone());this.M.multiply(new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz,'YXZ')),V(1,1,1)));fn(this);this.M=this.stack.pop()}
+  world(x,y,z){return V(x,y,z).applyMatrix4(this.M)}
+  // quad p0 p1 p2 p3 counter-clockwise seen from outside; o = shelter per corner or one number; tint; uv offset; nrm = optional 4 smooth normals; X = 4 aX values
+  quad(m,p0,p1,p2,p3,{o=this.o0,tint=0,uo=0,vo=0,edge=true,nrm=null,X=null,rot=0,s=null}={}){const B=this.buf(m);s??=this.uv[m]??.4;a.set(...p0);b.set(...p1);c.set(...p2);d.set(...p3);
+    e1.subVectors(b,a);e2.subVectors(d,a);n.crossVectors(e1,e2);if(n.lengthSq()<1e-12){e1.subVectors(c,b);n.crossVectors(e1,e2);if(n.lengthSq()<1e-12)return}n.normalize();t.subVectors(b,a);if(t.lengthSq()<1e-9)t.subVectors(c,d);t.normalize();bt.crossVectors(n,t);
+    const L=Math.max(a.distanceTo(b),d.distanceTo(c)),H=Math.max(a.distanceTo(d),b.distanceTo(c)),E=edge?[[-L/2,-H/2],[L/2,-H/2],[L/2,H/2],[-L/2,H/2]]:null,q=[a,b,c,d],O=typeof o=='number'?[o,o,o,o]:o,w=V();if(X&&!B.X)B.X=[];
+    const nw=nrm?nrm.map(k=>V(...k).transformDirection(this.M)):null,n0=n.clone().transformDirection(this.M);
+    for(const i of[0,1,2,0,2,3]){const p=q[i],k=nw?nw[i]:n0;let u=p.dot(t)*s+uo,v=p.dot(bt)*s+vo;if(rot)[u,v]=[v,-u];w.copy(p).applyMatrix4(this.M);B.P.push(w.x,w.y,w.z);B.N.push(k.x,k.y,k.z);B.U.push(u,v);if(E)B.E.push(E[i][0],E[i][1],L/2,H/2);else B.E.push(0,0,0,0);B.O.push(O[i],tint);if(X)B.X.push(...X[i])}}
+  tri(m,p0,p1,p2,o={}){this.quad(m,p0,p1,p2,p2,{edge:false,...o})}
+  // any three.js geometry, baked in with the current frame
+  geo(m,g,{o=this.o0,tint=0,s=1,keepUV=false}={}){g=g.index?g.toNonIndexed():g;const B=this.buf(m),p=g.attributes.position,k=g.attributes.normal,u=g.attributes.uv,w=V(),q=V(),S=this.uv[m]??.4;for(let i=0;i<p.count;i++){w.fromBufferAttribute(p,i);q.fromBufferAttribute(k,i);if(keepUV&&u)B.U.push(u.getX(i)*s,u.getY(i)*s);else{const x=Math.abs(q.x),y=Math.abs(q.y),z=Math.abs(q.z);if(y>x&&y>z)B.U.push(w.x*S,w.z*S);else if(x>z)B.U.push(w.z*S,w.y*S);else B.U.push(w.x*S,w.y*S)}w.applyMatrix4(this.M);q.transformDirection(this.M);B.P.push(w.x,w.y,w.z);B.N.push(q.x,q.y,q.z);B.E.push(0,0,0,0);B.O.push(o,tint)}}
+  // box standing on y; tx/tz shrink the top (taper); ob/ot = shelter at bottom and top; j = crooked corners
+  box(m,x,y,z,w,h,dp,{ry=0,rx=0,rz=0,tx=0,tz=0,ob=this.o0,ot=this.o0,tint=0,j=0,bottom=false,rot=0,top=true,ro=true}={}){this.at(x,y,z,ry,()=>{const W=w/2,D=dp/2,A=W-tx,C=D-tz,J=()=>j?this.rr(-j,j):0,uo=ro?this.rnd()*7:0,vo=ro?this.rnd()*7:0;
+    const p=[[-W+J(),J()*.3,-D+J()],[W+J(),J()*.3,-D+J()],[W+J(),J()*.3,D+J()],[-W+J(),J()*.3,D+J()],[-A+J(),h+J(),-C+J()],[A+J(),h+J(),-C+J()],[A+J(),h+J(),C+J()],[-A+J(),h+J(),C+J()]],s={o:[ob,ob,ot,ot],tint,uo,vo,rot};
+    this.quad(m,p[3],p[2],p[6],p[7],s);this.quad(m,p[1],p[0],p[4],p[5],s);this.quad(m,p[2],p[1],p[5],p[6],s);this.quad(m,p[0],p[3],p[7],p[4],s);if(top)this.quad(m,p[7],p[6],p[5],p[4],{tint,uo,vo,rot,o:0});if(bottom)this.quad(m,p[0],p[1],p[2],p[3],{o:.8,tint,uo,vo,rot})},rx,rz)}
+  // beam between two points
+  beam(m,p,q,w,h,o={}){const A=V(...p),B=V(...q),L=A.distanceTo(B),y=B.clone().sub(A).normalize(),up=Math.abs(y.y)>.95?V(1,0,0):V(0,1,0),x=V().crossVectors(up,y).normalize(),z=V().crossVectors(x,y);this.stack.push(this.M.clone());this.M.multiply(new THREE.Matrix4().makeBasis(x,y,z).setPosition(A));this.box(m,0,0,0,w,L,h,{rot:1,bottom:true,...o});this.M=this.stack.pop()}
+  // moulding: profile [[out,y]...] from bottom to top, swept along path [[x,z]...]; outside is to the right of travel
+  sweep(m,prof,path,{closed=false,o=null,tint=0,joint=0}={}){const N=path.length,nr=[];for(let i=0;i<N;i++){const P=path[i],a=path[(i-1+N)%N],b=path[(i+1)%N],u=closed||i>0?[P[0]-a[0],P[1]-a[1]]:[b[0]-P[0],b[1]-P[1]],v=closed||i<N-1?[b[0]-P[0],b[1]-P[1]]:u,l=Math.hypot(...u),k=Math.hypot(...v),n1=[-u[1]/l,u[0]/l],n2=[-v[1]/k,v[0]/k],s=[n1[0]+n2[0],n1[1]+n2[1]],q=s[0]*n1[0]+s[1]*n1[1];nr.push([s[0]/q,s[1]/q])}
+    const at=(i,p)=>[path[i][0]+nr[i][0]*p[0],p[1],path[i][1]+nr[i][1]*p[0]];
+    for(let i=0;i<(closed?N:N-1);i++){const j=(i+1)%N,A=path[i],B=path[j],L=Math.hypot(B[0]-A[0],B[1]-A[1]),K=joint?Math.max(1,Math.round(L/joint)):1;for(let s=0;s<K;s++){const t0=s/K,t1=(s+1)/K,mix=(p,t)=>{const a=at(i,p),b=at(j,p);return[a[0]+(b[0]-a[0])*t,a[1],a[2]+(b[2]-a[2])*t]},ti=tint+(joint?this.rr(-.12,.12):0),uo=joint?this.rnd()*5:0;for(let k=0;k<prof.length-1;k++){const p=prof[k],q=prof[k+1];this.quad(m,mix(p,t0),mix(p,t1),mix(q,t1),mix(q,t0),{o:o?[o[k],o[k],o[k+1],o[k+1]]:q[1]<p[1]+.001&&q[0]>p[0]?.8:0,tint:ti,uo,edge:!!joint})}}}
+    if(!closed)for(const [i,s] of[[0,1],[N-1,-1]]){const c0=at(i,prof[0]);for(let k=1;k<prof.length-1;k++)s>0?this.tri(m,c0,at(i,prof[k]),at(i,prof[k+1])):this.tri(m,c0,at(i,prof[k+1]),at(i,prof[k]))}}
+  // surface of revolution: prof [[r,y,shelter]...], sm = smooth around; uv in metres; lean(y) -> [dx,dz]
+  lathe(m,prof,seg,{x=0,z=0,sm=true,tint=0,lean=null,squash=null,a0=0,jt=0}={}){const ring=(r,y,i)=>{const A=a0+i/seg*6.28319,q=squash?squash(A,y):1,l=lean?lean(y):[0,0];return[x+l[0]+Math.sin(A)*r*q,y,z+l[1]+Math.cos(A)*r*q]};
+    for(let k=0;k<prof.length-1;k++){const [r0,y0,s0=0]=prof[k],[r1,y1,s1=0]=prof[k+1],dy=y1-y0,dr=r1-r0,l=Math.hypot(dy,dr)||1,ny=-dr/l,nh=dy/l,R=Math.max(r0,r1),su=Math.max(1,Math.round(6.283*R*(this.uv[m]??.4)))/seg;for(let i=0;i<seg;i++){const N=j=>{const A=a0+j/seg*6.28319;return[Math.sin(A)*nh,ny,Math.cos(A)*nh]},n0=N(i),n1=N(i+1),B=this.buf(m),len=B.U.length;const ti=tint+(jt?this.rr(-jt,jt):0);this.quad(m,ring(r0,y0,i),ring(r0,y0,i+1),ring(r1,y1,i+1),ring(r1,y1,i),{o:[s0,s0,s1,s1],tint:ti,edge:!sm,nrm:sm?[n0,n1,n1,n0]:null});
+      if(B.U.length>len){const S=this.uv[m]??.4,v0=(Math.abs(dy)>.05?y0:r0)*S,v1=(Math.abs(dy)>.05?y1:r1)*S,U=[[i*su,v0],[(i+1)*su,v0],[(i+1)*su,v1],[i*su,v1]];[0,1,2,0,2,3].forEach((q,w)=>{B.U[len+w*2]=U[q][0];B.U[len+w*2+1]=U[q][1]})}}}}
+  // rows of separate overlapping slates on any roof surface F(u,v)->[x,y,z]; u in metres along, v 0 eave .. 1 ridge
+  slates(m,F,Lu,Lv,{row=.36,wid=.46,th=.05,mask=null,jit=1,tint=0,cone=null}={}){const R=Math.max(2,Math.round(Lv/row)),nrmAt=(u,v)=>{const p=V(...F(u,v)),q=V(...F(u+.05,v)),r=V(...F(u,Math.min(1,v+.02))),w=V().crossVectors(q.sub(p),r.sub(p));return w.normalize()};
+    for(let i=0;i<R;i++){const v0=i/R,v1=Math.min(1,(i+1.18)/R),k=cone?Math.max(9,Math.round(cone(v0)/wid)):Math.max(2,Math.round(Lu/wid)),off=(i%2)*.5+this.rr(-.08,.08);let u=cone?off/k:0;for(let s=0;s<k+(cone?0:1);s++){let u0,u1;if(cone){u0=(s+off)/k*Lu;u1=(s+1+off)/k*Lu}else{u0=Math.max(0,(s-off)/k*Lu);u1=Math.min(Lu,(s+1-off)/k*Lu);if(u1-u0<.05)continue}
+        const um=(u0+u1)/2;if(mask&&!mask(um,v0))continue;if(this.rnd()<.004*jit)continue;const N=nrmAt(um,Math.min(.97,v0)),g=(u1-u0)*.02,dv=this.rr(-.10,.05)/R*jit,l0=th*this.rr(.8,1.5),l1=th*.25,sk=this.rr(-.25,.25)*th*jit,P=(u,v,l)=>{const p=F(u,Math.max(-.02,v));return[p[0]+N.x*l,p[1]+N.y*l,p[2]+N.z*l]},a=P(u0+g,v0+dv,l0+sk),b=P(u1-g,v0+dv,l0-sk),c=P(u1-g,v1,l1),d=P(u0+g,v1,l1),T=tint+this.rr(-.22,.22);
+        this.quad(m,a,b,c,d,{tint:T,uo:this.rnd()*9,vo:this.rnd()*9});this.quad(m,P(u0+g,v0+dv,-.02),P(u1-g,v0+dv,-.02),b,a,{tint:T-.25,uo:this.rnd()*9,edge:false,o:.35})}}}
+  // lying snow with real depth over a roof surface; it slides, breaks and curls over the eave
+  blanket(F,Lu,Lv,{th=.24,seed=0,mask=null,du=.5,dv=.4,lip=.16,slide=.0}={}){const nu=Math.max(3,Math.round(Lu/du)),nv=Math.max(3,Math.round(Lv/dv)),G=[],up=V();for(let j=-1;j<=nv;j++){const row=[];for(let i=0;i<=nu;i++){const u=i/nu*Lu,v=Math.max(0,j/nv),w=fb(u*.33+seed,v*Lv*.33+seed*2.7),w2=noise(u*1.3+seed,v*Lv*1.1);let h=th*(.75+.9*w+.35*w2)*(1-.35*v);
+        const edge=.10*w2+.5*Math.max(0,noise(u*.45+seed*3,3.3)-.12+slide);if(v*Lv<edge)h=-.06;h*=Math.min(1,(1-v)*Lv/.25+.35);h*=Math.min(1,Math.min(u,Lu-u)/.35+.25);if(mask&&!mask(u,v))h=-.12;
+        const p=V(...F(u,v)),q=V(...F(Math.min(Lu,u+.05),v)),r=V(...F(u,Math.min(1,v+.03)));if(u+.05>Lu)q.copy(p).multiplyScalar(2).sub(V(...F(u-.05,v)));if(v+.03>1)r.copy(p).multiplyScalar(2).sub(V(...F(u,v-.03)));const N=q.sub(p).cross(r.sub(p)).normalize();if(!(N.lengthSq()>.5))N.set(0,1,0);
+        N.lerp(up.set(0,1,0),.25).normalize();if(j<0){const o=V(...F(u,0)).sub(V(...F(u,.06))).normalize();p.addScaledVector(o,h>0?lip*(.6+.6*w2):0);h*=.15}row.push({p,N,h})}G.push(row)}
+    const at=q=>[q.p.x+q.N.x*q.h,q.p.y+q.N.y*q.h,q.p.z+q.N.z*q.h],W=G.map((r,j)=>r.map((q,i)=>{const A=V(...at(G[j][Math.max(0,i-1)])),B=V(...at(G[j][Math.min(nu,i+1)])),C=V(...at(G[Math.max(0,j-1)][i])),D=V(...at(G[Math.min(nv+1,j+1)][i]));const k=B.sub(A).cross(D.sub(C)).normalize();return k.lengthSq()>.5?k.toArray():q.N.toArray()}));
+    for(let j=0;j<=nv;j++)for(let i=0;i<nu;i++){const q=[G[j][i],G[j][i+1],G[j+1][i+1],G[j+1][i]];if(q.every(k=>k.h<=-.05))continue;const wn=[W[j][i],W[j][i+1],W[j+1][i+1],W[j+1][i]],X=q.map(k=>{const v=k.N.clone().transformDirection(this.M);return[v.x,v.y,v.z,Math.max(0,k.h)]});this.quad('snowcap',...q.map(at),{nrm:wn,X,edge:false})}}
+  icicles(p,q,{n=8,l=.7}={}){const A=V(...p),B=V(...q);for(let i=0;i<n;i++){const t0=this.rnd(),k=noise(t0*9+A.x,A.z)*.5+.5,L=l*(.15+k*k*this.rr(.5,1.3)),r=.018+L*.035,P=A.clone().lerp(B,t0);const g=new THREE.ConeGeometry(r,L,5,1,true);g.rotateX(Math.PI);g.translate(P.x,P.y-L/2,P.z);this.geo('ice',g)}}
+  build(mats,add){for(const k in this.bufs){const [region,m]=k.split('|'),B=this.bufs[k],g=new THREE.BufferGeometry(),f=(n,a,s)=>g.setAttribute(n,new THREE.BufferAttribute(new Float32Array(a),s));f('position',B.P,3);f('normal',B.N,3);f('uv',B.U,2);f('aE',B.E,4);f('aO',B.O,2);if(B.X)f('aX',B.X,4);if(!mats[m]){console.warn('kit: no material',m);continue}const o=new THREE.Mesh(g,mats[m]);o.castShadow=!['glass','snowcap','ice'].includes(m)||m=='snowcap';o.receiveShadow=true;if(mats[m].userData.depth)o.customDepthMaterial=mats[m].userData.depth;o.name=k;add(o,region,m)}this.bufs={}}
+}
+// ---- small shapes shared by buildings
+export function gothic(w,h){const s=h-w*.866,p=new THREE.Path();p.moveTo(-w/2,0);p.lineTo(w/2,0);p.lineTo(w/2,s);for(let i=1;i<=7;i++){const a=i/7*Math.PI/3;p.lineTo(-w/2+Math.cos(a)*w,s+Math.sin(a)*w)}for(let i=1;i<=7;i++){const a=Math.PI/3*(1-i/7);p.lineTo(w/2-Math.cos(a)*w,s+Math.sin(a)*w)}p.closePath();return p.getPoints()}
+export const poly=pts=>new THREE.Shape(pts);
+export function plate(outer,holes,depth,bevel=.03){const s=new THREE.Shape(outer);s.holes=holes.map(h=>new THREE.Path(h));return new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1,curveSegments:10})}
+export const shift=(p,x,y)=>p.map(q=>new THREE.Vector2(q.x+x,q.y+y));
+export const circle=(r,x,y,n=14)=>Array.from({length:n},(_,i)=>new THREE.Vector2(x+Math.cos(i/n*6.283)*r,y+Math.sin(i/n*6.283)*r));

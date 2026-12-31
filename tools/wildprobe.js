@@ -1,0 +1,18 @@
+// In-game probe for the wildlife: GO(ch,mood,x,z,sec) puts the player there; EYE(id,i,...) photographs one animal; SEE(id) looks from the player's shoulder.
+(()=>{const g=G,V=g.P.p.constructor;g.R.r.setAnimationLoop(null);document.querySelector('#menu').classList.remove('on');document.querySelector('#hud').classList.remove('on');g.menuOn=false;g.running=true;
+const zz=ms=>new Promise(r=>setTimeout(r,ms));
+window.RUN=async(sec,hold=true)=>{for(let t=0;t<sec;t+=1/60){g.P.control=!hold;g.step(1/60);if(Math.random()<.01)await zz(0)}};
+window.GO=async(ch,mood,x,z,sec=6,yaw=0)=>{for(let i=0;i<100&&Object.keys(g.wild.src).length<5;i++)await zz(100);g.chI=ch;g.mood(mood);g.P.place(x,z,yaw);await RUN(sec);return LIST()};
+window.FORK=async v=>{const m=await import('/src/story.js');localStorage.aohStory=JSON.stringify(v);return m.story.v};
+// walk the player along points at v m/s, taking a picture-ready pause at the end
+window.WALK=async(pts,v=4)=>{const out=[];for(const q of pts){let n=0;while(Math.hypot(q[0]-g.P.p.x,q[1]-g.P.p.z)>.4&&n++<900){const dx=q[0]-g.P.p.x,dz=q[1]-g.P.p.z,d=Math.hypot(dx,dz);g.P.place(g.P.p.x+dx/d*v/60,g.P.p.z+dz/d*v/60,Math.atan2(dx,dz));g.step(1/60)}out.push(LIST().join(' ; ').slice(0,150))}return out};
+window.LIST=()=>[...g.wild.live].map(([k,l])=>k+': '+l.m.map(b=>`${b.kind} d=${Math.hypot(b.p.x-g.P.p.x,b.p.z-g.P.p.z).toFixed(1)} y=${(b.r.gy??b.p.y).toFixed(1)} ${b.mode||b.state||''}`).join(' | '));
+const draw=(p,l,fov)=>{const c=g.cam;c.fov=fov;c.position.copy(p);c.up.set(0,1,0);c.lookAt(l);c.updateProjectionMatrix();c.updateMatrixWorld();const s=g.w.shadowR;for(let i=0;i<4;i++){g.w.shadowR=20;g.w.update(1/60,l,c,g.R.q);for(const b of [...g.wild.live.values()].flatMap(l=>l.m)){b.skip=99;b.animate?.(1e-4)}g.R.render(1/60)}g.w.shadowR=s};
+window.EYE=(id,i=0,d=4,a=1.2,h=.5,fov=40,ty=null)=>{const l=g.wild.live.get(id);if(!l)return'none '+id;const b=l.m[Math.min(i,l.m.length-1)],Y=b.r.yaw??b.yaw,y=b.r.gy??b.p.y,H=ty??(b.r.h?b.r.h*b.r.S*.8:.12);const L=new V(b.p.x,y+H,b.p.z),p=L.clone().add(new V(Math.sin(Y+a)*d,h,Math.cos(Y+a)*d));draw(p,L,fov);return LIST()};
+window.SEE=(id,fov=60)=>{const l=g.wild.live.get(id);if(!l)return'none '+id;const c=l.center(),P=g.P.p,D=new V(c.x-P.x,0,c.z-P.z).normalize(),y=l.m[0].r.gy??l.m[0].p.y;draw(new V(P.x-D.x*3.2+D.z*.8,P.y+2.0,P.z-D.z*3.2-D.x*.8),new V(c.x,y+.8,c.z),fov);return LIST()};
+// frame cost with and without the wildlife, interleaved so that other GPU work hits both alike
+window.COST=async(id,rounds=4,n=7)=>{SEE(id,50);const px=new Uint8Array(4),gl=g.R.r.getContext(),med=a=>a.sort((x,y)=>x-y)[a.length>>1],T={on:[],off:[]},cpu=[],c=g.cam.position.clone(),q=g.cam.quaternion.clone();const run=k=>{const t=performance.now();const o=g.wild.on;g.wild.on=k=='on';g.step(1/60);g.wild.on=o;for(const l of g.wild.live.values())for(const b of l.m)b.r.root.visible=k=='on';g.cam.position.copy(c);g.cam.quaternion.copy(q);g.cam.updateMatrixWorld();g.w.update(1/60,g.P.p,g.cam,g.R.q);g.R.render(1/60);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);T[k].push(performance.now()-t)};
+const u=g.wild.update.bind(g.wild);g.wild.update=dt=>{const t=performance.now();u(dt);if(g.wild.on)cpu.push(performance.now()-t)};
+for(let i=0;i<rounds;i++)for(const k of i%2?['off','on']:['on','off']){run(k);T[k].pop();for(let j=0;j<n;j++)run(k);await zz(0)}
+g.wild.update=u;const a=cpu.slice().sort((x,y)=>x-y);return{id,q:g.R.q,frameOn:+med(T.on).toFixed(2),frameOff:+med(T.off).toFixed(2),cpuMean:+(cpu.reduce((x,y)=>x+y,0)/cpu.length).toFixed(3),cpu99:+a[a.length*.99|0].toFixed(2),live:[...g.wild.live.keys()].join()}};
+return 1})()

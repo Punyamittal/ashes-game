@@ -1,0 +1,12 @@
+// Faster loading: pictures are decoded off the main thread, then handed to the GPU a few at a time.
+import * as THREE from 'three';
+const pend=new Set(),old=THREE.TextureLoader.prototype.load;
+// only our own /tex/ files. The caller's flipY is respected: character pictures set it to false right after load()
+if(!THREE.TextureLoader.prototype._fast){THREE.TextureLoader.prototype._fast=1;THREE.TextureLoader.prototype.load=function(url,ok,prog,bad){if(!url.startsWith('/tex/')||typeof createImageBitmap!='function')return old.call(this,url,ok,prog,bad);
+  const t=new THREE.Texture();const p=fetch(url).then(r=>{if(!r.ok)throw new Error(url+' '+r.status);return r.blob()}).then(b=>createImageBitmap(b,{imageOrientation:t.flipY?'flipY':'from-image',colorSpaceConversion:'none',premultiplyAlpha:'none'})).then(b=>{t.flipY=false;t.image=b;t.needsUpdate=true;ok?.(t)}).catch(e=>{if(bad)bad(e);else console.error('texture',e)}).finally(()=>pend.delete(p));pend.add(p);return t}}
+export const texturesReady=async()=>{while(pend.size)await Promise.all([...pend])};
+const rest=()=>new Promise(r=>setTimeout(r));
+export async function upload(r,scene){await texturesReady();const S=new Set();scene.traverse(o=>{for(const m of[].concat(o.material||[]))for(const k in m){const t=m[k];if(t?.isTexture&&t.image&&!t.isRenderTargetTexture)S.add(t)}});let t0=performance.now();for(const t of S){r.initTexture(t);if(performance.now()-t0>14){await rest();t0=performance.now()}}}
+// a stack of pictures read back to raw pixels in a worker, one worker per stack
+const SRC=`onmessage=async e=>{try{const {urls,n}=e.data,out=new Uint8Array(n*n*4*urls.length),c=new OffscreenCanvas(n,n),x=c.getContext('2d',{willReadFrequently:true});const B=await Promise.all(urls.map(async u=>{const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);return createImageBitmap(await r.blob(),{colorSpaceConversion:'none',imageOrientation:'flipY'})}));B.forEach((b,i)=>{x.drawImage(b,0,0,n,n);out.set(x.getImageData(0,0,n,n).data,i*n*n*4)});postMessage({out},[out.buffer])}catch(err){postMessage({err:String(err)})}}`;
+export function pixels(names,n){const urls=names.map(u=>new URL(u,location.href).href);return new Promise((ok,no)=>{const u=URL.createObjectURL(new Blob([SRC],{type:'text/javascript'})),w=new Worker(u),end=()=>{w.terminate();URL.revokeObjectURL(u)};w.onmessage=e=>{end();e.data.err?no(new Error(e.data.err)):ok(e.data.out)};w.onerror=e=>{end();no(new Error(e.message))};w.postMessage({urls,n})})}

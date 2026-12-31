@@ -1,0 +1,10 @@
+<!doctype html><body style="margin:0;background:#222"><script type="module">
+import * as THREE from 'three';import {charMaterial,loadGLB,loadHDR} from '/src/materials.js';
+const q=new URLSearchParams(location.search),n=(q.get('m')||'hero').split(','),r=new THREE.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);document.body.append(r.domElement);
+r.shadowMap.enabled=true;r.toneMapping=THREE.AgXToneMapping;r.toneMappingExposure=1.25;const s=new THREE.Scene();s.background=new THREE.Color('#5a6470');
+s.environment=await loadHDR('/hdri/kiara_1_dawn.hdr');s.environmentIntensity=.7;const L=new THREE.DirectionalLight('#fff0dc',3.2);L.castShadow=true;L.shadow.mapSize.set(4096,4096);const e=+(q.get('ext')||2);Object.assign(L.shadow.camera,{left:-e*2,right:e*2,top:e*2,bottom:-e*2,far:80});L.shadow.normalBias=.01*e;L.position.set(3*e,5*e,5*e);s.add(L);
+const c=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,.05,200),v=(k,d)=>(q.get(k)||d).split(',').map(Number);c.position.set(...v('c','1.6,1.6,3.6'));c.lookAt(...v('t','0,1,0'));
+let i=0;for(const k of n){const g=await loadGLB('/models/'+k+'.glb');g.scene.position.x=(i++)*(+(q.get('dx')||1));g.scene.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;o.frustumCulled=false;o.material=charMaterial(o.material.name)}});s.add(g.scene)}
+const f=new THREE.Mesh(new THREE.CircleGeometry(40,40).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:'#666'}));f.receiveShadow=true;s.add(f);
+r.setAnimationLoop(()=>r.render(s,c));setTimeout(()=>window.READY=1,1500);
+</script>

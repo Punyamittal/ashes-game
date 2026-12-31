@@ -1,0 +1,6 @@
+<!doctype html><body style="margin:0"><script type="module">
+// Dragon wingbeat sheet: 8 phases of one beat, front-quarter and side
+import * as THREE from 'three';import {DragonRig,loadModel} from '/src/anim.js';import {loadHDR} from '/src/materials.js';
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(innerWidth,innerHeight);document.body.append(r.domElement);r.toneMapping=THREE.AgXToneMapping;const s=new THREE.Scene();s.background=new THREE.Color('#8b93a3');s.environment=await loadHDR('/hdri/kiara_1_dawn.hdr');const L=new THREE.DirectionalLight('#fff',3);L.position.set(3,6,5);s.add(L);const m=await loadModel('dragon');
+const c=new THREE.PerspectiveCamera(35,innerWidth/4/(innerHeight/4),.1,200);r.setScissorTest(true);
+window.DRAW=()=>{for(let i=0;i<8;i++){const d=new DragonRig(m,1);d.fly=d.flyT=1;d.fold=d.foldT=0;d.t=0;d.flap=i/8*Math.PI*2-7/60;d.update(1/60);s.add(d.root);[[0,3,20],[20,3,3]].forEach((e,v)=>{c.position.set(...e);c.lookAt(0,1.6,0);const w=innerWidth/4,h=innerHeight/4,x=(i%4)*w,y=innerHeight-((i>>2)*2+v+1)*h;r.setViewport(x,y,w,h);r.setScissor(x,y,w,h);r.render(s,c)});d.root.removeFromParent()}return 1};window.READY=1;</script>

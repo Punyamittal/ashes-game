@@ -1,0 +1,8 @@
+// Test bot: plays the running chapter using the real combat code at 4x speed. Health is topped up; damage is genuine.
+(()=>{const g=G,P=g.P,V=P.p.constructor;let n=0;window.BOT={hits:0,log:[]};const oh=P.hurt.bind(P);P.hurt=(...a)=>{const r=oh(...a);if(r)BOT.hits++;return r};
+setInterval(()=>{for(let i=0;i<3;i++)g.step(.03);n++;const l=g.ui.last;const t=document.querySelector('#obj p').textContent.split(' (')[0];if(t&&BOT.log.at(-1)!=t)BOT.log.push(t);if(!P.control||g.cineOn)return;P.hp=P.maxHp;P.st=100;P.mp=100;const I=g.input;
+ const e=g.enemies.filter(e=>!e.dead).sort((a,b)=>a.p.distanceTo(P.p)-b.p.distanceTo(P.p))[0];
+ if(e){const c=e.closest?e.closest(P.chest()).p:e.p,dx=c.x-P.p.x,dz=c.z-P.p.z,d=Math.hypot(dx,dz);g.yaw=Math.atan2(dx,dz)+Math.PI;I.KeyW=d>1.7+(e.closest?0:(e.rad||0)*.8);if(d<3+(e.rad||0))P.attack();else if(n%9==0)P.cast('fire');if(n%60==0)P.cast('frost');if(n%47==0)P.roll();return}
+ if(/dummies/.test(t)){const D=g.dummies[1].p;const dx=D.x-P.p.x,dz=D.z-P.p.z,d=Math.hypot(dx,dz);if(d>9)P.place(D.x,D.z+4,Math.PI);g.yaw=Math.atan2(dx,dz)+Math.PI;g.pitch=.1;if(/Ember/.test(t)){I.KeyW=false;P.cast('fire')}else{I.KeyW=d>1.6;P.attack()}return}
+ if(/barrels/.test(t)){I.KeyW=false;const b=g.w.dyn.filter(o=>o.obj.position.y>50);const o=b[(n/40|0)%b.length].obj.position;if(n%40==0)P.place(o.x-3.2,o.z,Math.PI/2);g.yaw=Math.atan2(o.x-P.p.x,o.z-P.p.z)+Math.PI;P.cast('push');return}
+ if(g.marker){const dx=g.marker.x-P.p.x,dz=g.marker.z-P.p.z,d=Math.hypot(dx,dz);g.yaw=Math.atan2(dx,dz)+Math.PI;I.KeyW=true;I.ShiftLeft=true;if(n%25==0&&d>14)P.place(P.p.x+dx/d*10,P.p.z+dz/d*10,P.yaw)}},50);return 1})()
