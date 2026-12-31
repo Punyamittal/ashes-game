@@ -118,20 +118,20 @@ def human(name,skin=(.85,.63,.52),hair=(.07,.04,.025),coat=(.16,.19,.25),pants=(
             G.cone(r(.185,.995,-.003),r(.185,.925,0),.052,.040,'lowerArm'+q,.01)
             PA.cone(r(.187,1.10,-.018),r(.187,.965,-.004),.059+.012*buff,.050+.004*buff,'lowerArm'+q,.006)
         if armor: 
-            for j in range(3): A.ball(r(.198+.004*j+.009*buff,1.462-.036*j+.006*buff,-.01),(.076-.002*j+.012*buff,.030+.003*buff,.080-.002*j+.013*buff),'upperArm'+q if j else {'chest':.5,'upperArm'+q:.5},.004)
+            for j in range(3): A.ball(r(.198+.004*j+.009*buff,1.462-.036*j+.006*buff,-.01),(.076-.002*j+.012*buff,.030+(.003*buff if j else .010+.006*buff),.080-.002*j+.013*buff),'upperArm'+q if j else {'chest':.5,'upperArm'+q:.5},.004)
         # legs
-        B.cone((.092*s,.95,0),(.105*s,.52,.008),.062 if robe else .080+.002*buff,.050 if robe else .058+.007*buff,'upperLeg'+q,.03).cone((.105*s,.52,.008),(.11*s,.30,-.012),.059,.052,'lowerLeg'+q,.03)
+        B.cone((.092*s,.95,0),(.105*s,.52,.008),.062 if robe else .080+.002*buff,.050 if robe else .058+.007*buff,'upperLeg'+q,.03).cone((.105*s,.52,.008),(.11*s,.30,-.010),.059,.042,'lowerLeg'+q,.03)
         if buff:B.ball((.100*s,.745,.012),(.070+.010*buff,.16,.078+.010*buff),'upperLeg'+q,.03)
         bt=PA
         bt.cone((.106*s,.43,-.004),(.11*s,.10,-.014),.064+.007*buff,.045,'lowerLeg'+q,.02).cone((.106*s,.43,-.004),(.106*s,.405,-.004),.069+.007*buff,.069+.007*buff,'lowerLeg'+q,.004)
         bt.cone((.11*s,.055,-.035),(.118*s,.046,.085),.043,.037,'foot'+q,.03,sq=(1,1,1)).ball((.12*s,.040,.125),(.043,.034,.050),'foot'+q,.03).ball((.115*s,-.012,.04),(.09,.022,.2),'foot'+q,.004,sub=True)
         T.ball((.0,.0,.0),(.001,.001,.001),'hips',.001) if False else None
     B.ball((0,.96,0),(.125,.09,.10),'hips',.03)
-    M.sdf('top','cloth',T,.0075 if lite else .0062,seamed(coat),9000 if lite else 26000,uv=6,disp=tailored,soft=.012)
+    M.sdf('top','cloth',T,.0075 if lite else .0062,seamed(coat),9000 if lite else 20000,uv=6,disp=tailored,soft=.012)
     M.sdf('legs','cloth',B,.010,var(coat if robe else pants),5000,uv=6,disp=folds(.0032,46))
     if robe:M.sdf('hands','skin',hs,.0052,skin,9000,uv=6,soft=.006)
-    else:M.sdf('gloves','leather',G,.0052,var((.27,.17,.11)),4000 if lite else 10000,uv=3,soft=.006)
-    M.sdf('boots','leather',PA,.0075,var((.24,.155,.10)),4000 if lite else 9000,uv=3,disp=lambda P:.0009*np.sin(P[...,1]*70+2*np.sin(P[...,2]*30))*(P[...,1]<.45))
+    else:M.sdf('gloves','leather',G,.0052,var((.27,.17,.11)),4000 if lite else 7500,uv=3,soft=.006)
+    M.sdf('boots','leather',PA,.0075,var(__import__('outfit').BOOT.get(name,(.20,.13,.09))),4000 if lite else 9000,uv=3,disp=lambda P:.0009*np.sin(P[...,1]*70+2*np.sin(P[...,2]*30))*(P[...,1]<.45))
     if A.ops:M.sdf('pads','metal',A,.007,var((.30,.30,.32),.35),5000,uv=2)
     if helmet:
         H=SDF();H.ball((0,1.738,-.006),(.096,.112,.118),'head').cone((0,1.70,-.020),(0,1.735,-.016),.096,.096,'head',.012,sq=(1,1,1.14)).ball((0,1.852,-.006),(.010,.022,.012),'head',.010)
@@ -216,6 +216,7 @@ def human(name,skin=(.85,.63,.52),hair=(.07,.04,.025),coat=(.16,.19,.25),pants=(
             S.cone(g(a),g(b),(.021,.019,.016)[i],(.021,.019,.016)[i],{'chest':.6,'neck':.4},.006)
     S.ball((0,1.60,-.012),(.058,.10,.062),'neck',.006,sub=True)
     if scarf:M.sdf('scarf','cloth',S,.0065,var(trim,.2),6000,uv=6,disp=lambda P:.0022*np.sin(P[...,1]*150+4*np.sin(np.arctan2(P[...,0],P[...,2])*2)))
+    import outfit;outfit.dress(M,name,dict(T=T,PA=PA,A=A,coat=coat,trim=trim,robe=robe,armor=armor,lite=lite,fem=fem,seed=seed,has_strap=not robe))
     M.export(os.path.join(OUT,name+'.glb'))
 def ghoul():
     M=Model('ghoul',skeleton());c=np.array((.56,.56,.52));S=SDF()
@@ -268,14 +269,14 @@ CAST={'hero':dict(coat=(.20,.27,.36),pants=(.22,.19,.17),trim=(.55,.14,.10),hair
   face=dict(age={'old':.85,'young':.15},build='averagemuscle-minweight',shape={'nose/nose-hump-incr':.5,'nose/nose-scale-vert-incr':.35,'cheek/*-cheek-bones-incr':.5,'cheek/*-cheek-volume-decr':.5,'eyes/*-eye-bag-incr':.4})),
  'mira':dict(coat=(.19,.32,.27),pants=(.22,.19,.17),hair=(.50,.24,.14),trim=(.66,.52,.30),fem=True,young=True,seed=7,style='ponytail01',brow='eyebrow010',
   face=dict(age={'young':.82,'child':.18},eth={'caucasian':.8,'asian':.2},shape={'eyes/*-eye-scale-incr':.25,'nose/nose-scale-horiz-decr':.35,'mouth/mouth-lowerlip-volume-incr':.3,'head/head-oval':.4})),
- 'father':dict(coat=(.40,.30,.21),pants=(.24,.20,.17),hair=(.24,.17,.125),trim=(.35,.29,.23),beard=True,seed=9,style='short04',brow='eyebrow012',
+ 'father':dict(coat=(.30,.285,.19),pants=(.24,.20,.17),hair=(.24,.17,.125),trim=(.35,.29,.23),beard=True,seed=9,style='short04',brow='eyebrow012',
   face=dict(age={'young':.6,'old':.4},build='maxmuscle-averageweight',shape={'chin/chin-width-incr':.4,'nose/nose-scale-horiz-incr':.25,'cheek/*-cheek-bones-incr':.3})),
  'mother':dict(coat=(.48,.33,.28),hair=(.30,.19,.13),trim=(.70,.62,.50),robe=True,fem=True,seed=11,style='braid01',brow='eyebrow006',
   face=dict(age={'young':.68,'old':.32},shape={'cheek/*-cheek-bones-incr':.3,'mouth/mouth-lowerlip-volume-incr':.2,'eyes/*-eye-scale-incr':.1}))}
 CAST.update({
  'cassian':dict(coat=(.62,.57,.49),pants=(.20,.17,.16),hair=(.36,.25,.16),trim=(.52,.10,.11),armor=True,young=True,seed=13,style='short01',brow='eyebrow003',
   face=dict(age={'young':.96,'child':.04},shape={'cheek/*-cheek-bones-incr':.45,'chin/chin-prominent-incr':.25,'nose/nose-scale-horiz-decr':.45,'mouth/mouth-upperlip-volume-incr':.2})),
- 'vessa':dict(coat=(.33,.25,.19),pants=(.20,.16,.14),hair=(.17,.13,.115),trim=(.30,.22,.16),fem=True,seed=17,style='long01',brow='eyebrow008',scarf=False,fur=(.40,.31,.23),
+ 'vessa':dict(coat=(.215,.175,.145),pants=(.20,.16,.14),hair=(.17,.13,.115),trim=(.30,.22,.16),fem=True,seed=17,style='long01',brow='eyebrow008',scarf=False,fur=(.40,.31,.23),
   face=dict(age={'young':.45,'old':.55},build='maxmuscle-averageweight',eth={'asian':.55,'caucasian':.45},shape={'cheek/*-cheek-bones-incr':.5,'chin/chin-width-incr':.25,'nose/nose-hump-incr':.25})),
  'senna':dict(coat=(.30,.09,.12),hair=(.62,.60,.58),trim=(.70,.54,.26),robe=True,fem=True,seed=19,style='ponytail01',brow='eyebrow007',office=True,
   face=dict(age={'old':.78,'young':.22},build='averagemuscle-minweight',shape={'cheek/*-cheek-bones-incr':.6,'cheek/*-cheek-volume-decr':.35,'nose/nose-scale-vert-incr':.2,'chin/chin-width-decr':.3})),

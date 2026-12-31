@@ -23,6 +23,15 @@ export function foe(e){const g=e.G,P=g.player,c=e.h?.clip,f=e.foe;
   const L=everyone(g).filter(able);if(!L.length)return e.foe=P;let b=P,s=1e9;
   for(const n of L){const k=flat(n.p,e.p)+2.6*g.enemies.filter(x=>x!==e&&!x.dead&&x.foe===n).length+(n===P?(e.boss?-2:-.3):n.b.pr.style=='wary'?4:0)+rnd(1.5);if(k<s){s=k;b=n}}
   e.foe=b;e.foeT=g.time+(e.boss?rnd(4,7):rnd(2,3.6));return b}
+// ---- friendly fire: Arin and those who fight beside him can hurt each other, but only in a fight, never in a scene or a duel
+export const FRIENDLY_FIRE=true;
+export const mates=(g,n)=>!FRIENDLY_FIRE||g.cineOn||duel(g)?[]:(n?everyone(g):allies(g)).filter(o=>o!==n&&able(o));
+// the friends a blow reaches: within r in front of p, cone = cosine of the half angle
+export const inReach=(L,p,f,r,cone)=>L.filter(o=>{const x=o.p.x-p.x,z=o.p.z-p.z,l=Math.hypot(x,z);return l<r&&(x*f.x+z*f.z)/(l||1)>cone&&Math.abs(o.p.y-p.y)<2.4});
+// does a friend stand between n and what they aim at?
+const inWay=(n,g,yaw,dist,w)=>{const f=dirOf(yaw);return mates(g,n).some(o=>{const x=o.p.x-n.p.x,z=o.p.z-n.p.z,t=x*f.x+z*f.z;return t>.2&&t<dist&&Math.abs(x*f.z-z*f.x)<w})};
+// a stray blow of an ally counts half, so that a crowded fight stays fair
+export const STRAY=.5;
 // ---- the ally's side. n is an NPC or a Trooper
 const ready=(n,g)=>n.h.root.visible&&!n.horse&&!g.cineOn&&g.aggro&&PROF[n.name]&&!duel(g)&&flat(n.p,g.player.p)<(g.troops?.has(n)?50:34);
 function begin(n){const pr=PROF[n.name],b=n.b={pr,hp:pr.hp,cd:rnd(.3,1.2),down:0,guard:0,kb:V(),side:Math.random()<.5?1:-1,turn:rnd(1,3),tt:0,off:0,pt:0,after:0,w:n.h.o.weapon};n.vel??=V();n.vel.set(Math.sin(n.yaw),0,Math.cos(n.yaw)).multiplyScalar(n.speed||0);if(b.arm=n.arm??=pr.arm?.()){n.h.hand.R.add(b.arm);n.h.o.weapon=true}}
@@ -45,14 +54,15 @@ export function fight(n,dt){const g=n.G,h=n.h,P=g.player,w=g.world;let b=n.b;if(
     else{const dx=e.p.x-n.p.x,dz=e.p.z-n.p.z,l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l,R=1.75*Math.sqrt(sc)+(e.rad||0);yaw=Math.atan2(dx,dz);h.lookAt=e.hitPoint();
       if(c&&c.name!='hurt'){rate=c.t<c.hit[0]?12:0;
         if(c.name!='cast'&&c.t>.08&&c.t<c.hit[0]&&l>R*.75)v.copy(dirOf(n.yaw)).multiplyScalar(2.6);
-        if(!b.done&&c.t>=c.hit[0]){b.done=true;if(c.name=='cast')bolt(n,e,pr.dmg);else{g.sound.play('swing',.45);const f=dirOf(n.yaw);if(l<R+.75&&f.x*ux+f.z*uz>.45&&Math.abs(e.p.y-n.p.y)<2.4){const at=e.hitPoint().lerp(n.p.clone().add(V(0,1.2*sc,0)),.35);g.sound.play(e.hard?'steel':'hit',.5);g.fx.burst(at,9,e.hard?[4,3,1.6]:e.blood||[1.2,.12,.08],e.hard?[2,.6,.1]:[.25,.01,.01],4,.07,.45);strike(e,n,pr.dmg*(c.heavy?1.5:1),f,c.heavy?4:2,at)}}}}
+        if(!b.done&&c.t>=c.hit[0]){b.done=true;if(c.name=='cast')bolt(n,e,pr.dmg);else{g.sound.play('swing',.45);const f=dirOf(n.yaw);if(l<R+.75&&f.x*ux+f.z*uz>.45&&Math.abs(e.p.y-n.p.y)<2.4){const at=e.hitPoint().lerp(n.p.clone().add(V(0,1.2*sc,0)),.35);g.sound.play(e.hard?'steel':'hit',.5);g.fx.burst(at,9,e.hard?[4,3,1.6]:e.blood||[1.2,.12,.08],e.hard?[2,.6,.1]:[.25,.01,.01],4,.07,.45);strike(e,n,pr.dmg*(c.heavy?1.5:1),f,c.heavy?4:2,at)}
+          for(const o of inReach(mates(g,n),n.p,f,1.55,.7))o.hurt(pr.dmg*STRAY,f,2)}}}
       else if(c){}
-      else if(pr.style=='mage'){if(b.cd<=0&&l<19&&l>2.2&&blocked(w,n.p,yaw,Math.max(.5,l-1.2-(e.rad||0)))===null){h.play('cast',.95);b.done=false;b.cd=rnd(...pr.cd)}
+      else if(pr.style=='mage'){if(b.cd<=0&&l<19&&l>2.2&&blocked(w,n.p,yaw,Math.max(.5,l-1.2-(e.rad||0)))===null&&!(inWay(n,g,yaw,l,.95)&&(b.cd=.2))){h.play('cast',.95);b.done=false;b.cd=rnd(...pr.cd)}
         else if(l<5+(e.rad||0))v.set(-ux+uz*.5*b.side,0,-uz-ux*.5*b.side).multiplyScalar(3.3);else if(l>13)v.set(ux,0,uz).multiplyScalar(4.2);else v.set(uz*b.side,0,-ux*b.side).multiplyScalar(.9)}
       else{const go=()=>{const q=Math.random();h.play(q<.45?'slash1':q<.85?'slash2':'slash3',rnd(.9,1.04));b.done=false;b.cd=rnd(...pr.cd)};
         if(pr.style=='wary'&&!(l<1.9&&b.cd<=0)){// keeps the player between themselves and the danger
           const q=V(P.p.x-e.p.x,0,P.p.z-e.p.z).normalize().multiplyScalar(2.6).add(P.p),qx=q.x-n.p.x,qz=q.z-n.p.z,ql=Math.hypot(qx,qz);if(ql>.8)v.set(qx,0,qz).multiplyScalar(Math.min(4.2,ql*2)/ql)}
-        else if(b.cd<=0&&b.guard<=0){if(l<R)go();else v.set(ux,0,uz).multiplyScalar(l>6?5.2:3.7)}
+        else if(b.cd<=0&&b.guard<=0&&!(l<R&&inWay(n,g,yaw,1.5,.6)&&(b.cd=.25))){if(l<R)go();else v.set(ux,0,uz).multiplyScalar(l>6?5.2:3.7)}
         else{const k=THREE.MathUtils.clamp((l-R-1.1)*1.3,-2.6,4.6);v.set(ux*k+uz*1.1*b.side,0,uz*k-ux*1.1*b.side)}}}
     // stay with the player: whoever gives ground does not run off across the field
     if(!g.troops?.has(n)&&!(h.clip&&h.clip.name!='hurt')){const x=P.p.x-n.p.x,z=P.p.z-n.p.z,l=Math.hypot(x,z);if(l>9){const k=Math.min(4.5,(l-9)*.8)/l;v.x+=x*k;v.z+=z*k}}
